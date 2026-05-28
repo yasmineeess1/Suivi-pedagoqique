@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  SURVEILLANT
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum DocType {
+  MOTIF_SIMPLE
+  CERTIFICAT_MEDICAL
+}
+
+enum DocStatus {
+  EN_ATTENTE
+  VALID
+  REJETE
+}
+
+// --- MODÈLES UTILISATEUR & ACADÉMIQUES ---
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  image     String?
+  classe    String?  // Utilisé pour les étudiants
+  role      Role     @default(STUDENT)
+  telephone String?
+  adresse   String?
+  
+  // Relations existantes
+  absences        Absence[]
+  justificatifs   Justificatif[]
+  sanctions       Sanction[]
+  releveDemandes  ReleveDemande[]
+
+  // Nouvelles relations académiques
+  enseigneModules Module[] @relation("TeacherModules")
+  notes           Note[]   @relation("StudentNotes")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Module {
+  id        Int      @id @default(autoincrement())
+  name      String
+  teacherId Int
+  teacher   User     @relation("TeacherModules", fields: [teacherId], references: [id])
+  classes   Class[]
+  notes     Note[]
+}
+
+model Class {
+  id      Int      @id @default(autoincrement())
+  name    String   @unique
+  modules Module[]
+}
+
+model Note {
+  id        Int      @id @default(autoincrement())
+  valeur    Float
+  type      String   // Ex: "CC" ou "EXAM"
+  studentId Int
+  student   User     @relation("StudentNotes", fields: [studentId], references: [id])
+  moduleId  Int
+  module    Module   @relation(fields: [moduleId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  // 🔑 LA LIGNE OBLIGATOIRE À AJOUTER ICI :
+  @@unique([studentId, moduleId, type])
+}
+
+// --- MODÈLES VIE SCOLAIRE (EXISTANTS) ---
+
+model Absence {
+  id             Int      @id @default(autoincrement())
+  date           DateTime @default(now())
+  module         String?
+  creneau        String?
+  isJustified    Boolean  @default(false)
+  semestre       Int      @default(1)
+  studentId      Int
+  student        User     @relation(fields: [studentId], references: [id])
+  justificatifId Int?
+  justificatif   Justificatif? @relation(fields: [justificatifId], references: [id])
+}
+
+model Justificatif {
+  id          Int       @id @default(autoincrement())
+  type        DocType
+  status      DocStatus @default(EN_ATTENTE)
+  fileUrl     String
+  commentaire String?
+  semestre    Int
+  studentId   Int
+  student     User      @relation(fields: [studentId], references: [id])
+  absences    Absence[]
+  createdAt   DateTime  @default(now())
+}
+
+model Sanction {
+  id          Int      @id @default(autoincrement())
+  raison      String
+  niveau      String
+  description String?
+  type        String
+  studentId   Int
+  student     User     @relation(fields: [studentId], references: [id])
+  createdAt   DateTime @default(now())
+}
+
+model ReleveDemande {
+  id           Int      @id @default(autoincrement())
+  studentId    Int
+  studentName  String
+  studentEmail String
+  semestre     String
+  status       String   @default("EN_ATTENTE")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
